@@ -283,10 +283,13 @@ const MASK = {
 };
 
 // The DAW note grid: one bar row every ROW_PITCH logical px, BAR_H tall,
-// snapped to COL_W-wide columns.
-const ROW_PITCH = 7;
-const BAR_H = 4.5;
-const COL_W = 3;
+// snapped to COL_W-wide columns. Coarse on purpose: Raymond, the cat in the
+// brand guide, is about 17 rows tall.
+const ROW_PITCH = 12;
+const BAR_H = 7;
+const COL_W = 6;
+// Each cell votes over a SAMPLES x SAMPLES grid of points inside it.
+const SAMPLES = 3;
 
 /** Redraws the picture on `src` (drawn in MASK colours, in logical px) as rows
  * of horizontal bars on `dst`, which is already transformed to logical px. */
@@ -294,16 +297,24 @@ function drawBars(src, dst, w, h, ink, accent){
   const data = src.getImageData(0, 0, w, h).data;
   const cols = Math.floor(w / COL_W);
   const kind = new Uint8Array(cols);
+  const half = Math.ceil((SAMPLES * SAMPLES) / 2);
   for (let top = 0; top + ROW_PITCH <= h; top += ROW_PITCH) {
-    const y = top + Math.floor(ROW_PITCH / 2);
     for (let c = 0; c < cols; c++) {
-      const i = (y * w + c * COL_W + (COL_W >> 1)) * 4;
-      kind[c] = 0;
-      if (data[i + 3] < 128) continue;
-      const r = data[i], g = data[i + 1], b = data[i + 2];
-      const hi = Math.max(r, g, b), lo = Math.min(r, g, b);
-      if (hi > 90 && hi - lo > 90) kind[c] = 2;
-      else if (r * 0.3 + g * 0.59 + b * 0.11 < 110) kind[c] = 1;
+      let inkVotes = 0;
+      let accentVotes = 0;
+      for (let sy = 0; sy < SAMPLES; sy++) {
+        const y = top + Math.floor(((sy + 0.5) * ROW_PITCH) / SAMPLES);
+        for (let sx = 0; sx < SAMPLES; sx++) {
+          const x = c * COL_W + Math.floor(((sx + 0.5) * COL_W) / SAMPLES);
+          const i = (y * w + x) * 4;
+          if (data[i + 3] < 128) continue;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+          if (hi > 90 && hi - lo > 90) accentVotes++;
+          else if (r * 0.3 + g * 0.59 + b * 0.11 < 110) inkVotes++;
+        }
+      }
+      kind[c] = accentVotes >= 3 ? 2 : inkVotes >= half ? 1 : 0;
     }
     const barY = top + (ROW_PITCH - BAR_H) / 2;
     let c = 0;
