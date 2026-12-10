@@ -28,9 +28,10 @@ private enum CatSize: String, CaseIterable {
 }
 
 private let coats: [(id: String, title: String)] = [
-  ("grey", "Grey tabby"),
-  ("orange", "Orange tabby"),
-  ("black", "Black cat"),
+  ("black", "True Black"),
+  ("white", "Off White"),
+  ("orange", "Orange"),
+  ("pink", "Pink"),
 ]
 
 /// Lets the user drag the window while "Move Cat" is on.
@@ -66,7 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate,
   private let defaults = UserDefaults.standard
 
   private var coat: String {
-    get { defaults.string(forKey: "coat") ?? "grey" }
+    get { defaults.string(forKey: "coat") ?? "black" }
     set { defaults.set(newValue, forKey: "coat") }
   }
   private var size: CatSize {

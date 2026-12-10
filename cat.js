@@ -254,61 +254,74 @@ function clamp(v, lo, hi){
 
 // ------------------------------------------------------------------ Coats (selectable avatars)
 
-/** The colours of one cat. Every part of the drawing reads from the active coat. */
+/** The colours the cat's note-grid bars are drawn in: one ink for the cat,
+ * keyboard and mouse, and one accent for pressed keys, the mouse wheel, click
+ * rings and key bubbles. All from the Spun Labs palette. */
 export const COATS = [
-  {
-    id: "grey",
-    label: "Grey tabby",
-    fur: "#a2a4a7",
-    furDark: "#5d6066",
-    furLight: "#c6c8cb",
-    stripe: "rgba(48, 50, 56, 0.6)",
-    innerEar: "#d6a8a3",
-    iris: ["#e2e690", "#b4c25a", "#6f7f34"],
-    pupil: "#141614",
-    nose: "#d99393",
-    paw: "#f4f2ee",
-    pawShade: "#dad6d0",
-    outline: "#34312e",
-    whisker: "#2e2b28",
-  },
-  {
-    id: "orange",
-    label: "Orange tabby",
-    fur: "#e39a52",
-    furDark: "#a65a25",
-    furLight: "#f2c38c",
-    stripe: "rgba(138, 62, 18, 0.55)",
-    innerEar: "#e6a798",
-    iris: ["#d9ec8e", "#9cc65c", "#5c8a38"],
-    pupil: "#111513",
-    nose: "#e8958a",
-    paw: "#fbf3e6",
-    pawShade: "#ead8bd",
-    outline: "#443020",
-    whisker: "#3b281a",
-  },
-  {
-    id: "black",
-    label: "Black cat",
-    fur: "#2f2e33",
-    furDark: "#18171b",
-    furLight: "#4b4a52",
-    stripe: "rgba(0, 0, 0, 0)",
-    innerEar: "#6b4b51",
-    iris: ["#f8ec92", "#e8c84a", "#b8962a"],
-    pupil: "#0b0b0c",
-    nose: "#5e474b",
-    paw: "#35343a",
-    pawShade: "#232227",
-    outline: "#0e0d10",
-    whisker: "#c9c9c9",
-  },
+  { id: "black", label: "True Black", ink: "#000000", accent: "#FF7200", text: "#000000" },
+  { id: "white", label: "Off White", ink: "#F1F1F1", accent: "#FF00D2", text: "#000000" },
+  { id: "orange", label: "Orange", ink: "#FF7200", accent: "#E2E91D", text: "#000000" },
+  { id: "pink", label: "Pink", ink: "#FF00D2", accent: "#E2E91D", text: "#000000" },
 ];
 
-const COAT_KEY = "cu-tabby-coat";
+/** The coat the cat is drawn in before it becomes bars: dark where a bar
+ * goes, light where a gap goes (eyes, nose, keycap tops), saturated where an
+ * accent bar goes. */
+const MASK = {
+  fur: "#000000",
+  furDark: "#000000",
+  furLight: "#000000",
+  stripe: "rgba(255, 255, 255, 0.9)",
+  innerEar: "#000000",
+  iris: ["#ffffff", "#ffffff", "#ffffff"],
+  pupil: "#000000",
+  nose: "#ffffff",
+  paw: "#ffffff",
+  pawShade: "#ffffff",
+  outline: "#000000",
+  whisker: "rgba(0, 0, 0, 0)",
+};
 
-/** The coat with this id, or the grey tabby. */
+// The DAW note grid: one bar row every ROW_PITCH logical px, BAR_H tall,
+// snapped to COL_W-wide columns.
+const ROW_PITCH = 7;
+const BAR_H = 4.5;
+const COL_W = 3;
+
+/** Redraws the picture on `src` (drawn in MASK colours, in logical px) as rows
+ * of horizontal bars on `dst`, which is already transformed to logical px. */
+function drawBars(src, dst, w, h, ink, accent){
+  const data = src.getImageData(0, 0, w, h).data;
+  const cols = Math.floor(w / COL_W);
+  const kind = new Uint8Array(cols);
+  for (let top = 0; top + ROW_PITCH <= h; top += ROW_PITCH) {
+    const y = top + Math.floor(ROW_PITCH / 2);
+    for (let c = 0; c < cols; c++) {
+      const i = (y * w + c * COL_W + (COL_W >> 1)) * 4;
+      kind[c] = 0;
+      if (data[i + 3] < 128) continue;
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      const hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+      if (hi > 90 && hi - lo > 90) kind[c] = 2;
+      else if (r * 0.3 + g * 0.59 + b * 0.11 < 110) kind[c] = 1;
+    }
+    const barY = top + (ROW_PITCH - BAR_H) / 2;
+    let c = 0;
+    while (c < cols) {
+      const k = kind[c];
+      if (!k) { c++; continue; }
+      let e = c;
+      while (e < cols && kind[e] === k) e++;
+      dst.fillStyle = k === 2 ? accent : ink;
+      dst.fillRect(c * COL_W, barY, (e - c) * COL_W, BAR_H);
+      c = e;
+    }
+  }
+}
+
+const COAT_KEY = "spun-cat-ink";
+
+/** The coat with this id, or True Black. */
 export function coatById(id){
   return COATS.find((c) => c.id === id) ?? COATS[0];
 }
@@ -937,7 +950,7 @@ function drawKeyboard(
   const deckBotY = KB_BOT_Y + padB;
   const lipBotY = deckBotY + 7;
 
-  ctx.fillStyle = "#1b1d20";
+  ctx.fillStyle = "#ffffff";
   ctx.beginPath();
   ctx.moveTo(blX, deckBotY - 2);
   ctx.lineTo(brX, deckBotY - 2);
@@ -948,7 +961,7 @@ function drawKeyboard(
   ctx.closePath();
   ctx.fill();
 
-  ctx.fillStyle = "#2d3035";
+  ctx.fillStyle = "#ffffff";
   ctx.beginPath();
   ctx.moveTo(tlX + 3, topY);
   ctx.lineTo(trX - 3, topY);
@@ -962,7 +975,7 @@ function drawKeyboard(
   ctx.closePath();
   ctx.fill();
   ctx.lineWidth = 1.2;
-  ctx.strokeStyle = "#16181b";
+  ctx.strokeStyle = "#ffffff";
   ctx.stroke();
 
   const rows = RAW_ROWS.length;
@@ -985,10 +998,10 @@ function drawKeyboard(
     const skirtH = Math.max(0.6, 2.2 - pressDy);
     ctx.fillStyle =
       k.kind === "accent"
-        ? "#a87930"
+        ? "#000000"
         : k.kind === "mod"
-          ? "#a9a59c"
-          : "#bcb8ae";
+          ? "#000000"
+          : "#000000";
     ctx.beginPath();
     ctx.moveTo(x10, y1 + pressDy);
     ctx.lineTo(x11, y1 + pressDy);
@@ -998,11 +1011,11 @@ function drawKeyboard(
     ctx.fill();
 
     if (k.kind === "accent") {
-      ctx.fillStyle = active > 0.1 ? "#c68f38" : "#dfb05c";
+      ctx.fillStyle = active > 0.1 ? "#ff7200" : "#dfb05c";
     } else if (k.kind === "mod") {
-      ctx.fillStyle = active > 0.1 ? "#c4bfb4" : "#e3e0d7";
+      ctx.fillStyle = active > 0.1 ? "#ff7200" : "#000000";
     } else {
-      ctx.fillStyle = active > 0.1 ? "#d4cfc2" : "#f6f4ee";
+      ctx.fillStyle = active > 0.1 ? "#ff7200" : "#000000";
     }
     ctx.beginPath();
     ctx.moveTo(x00, y0 + pressDy);
@@ -1013,7 +1026,7 @@ function drawKeyboard(
     ctx.fill();
 
     if (k.label.length <= 2) {
-      ctx.fillStyle = k.kind === "accent" ? "#5a3d14" : "#78746c";
+      ctx.fillStyle = k.kind === "accent" ? "#000000" : "#ffffff";
       ctx.font = "600 6.2px system-ui, -apple-system, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -1051,13 +1064,13 @@ function drawMouse(
   };
 
   bodyShape(3);
-  ctx.fillStyle = "#b7b1a6";
+  ctx.fillStyle = "#000000";
   ctx.fill();
 
   bodyShape(0);
   const mg = ctx.createLinearGradient(-14, -26, 14, 28);
-  mg.addColorStop(0, "#fcfbf7");
-  mg.addColorStop(1, "#e5e1d7");
+  mg.addColorStop(0, "#000000");
+  mg.addColorStop(1, "#000000");
   ctx.fillStyle = mg;
   ctx.fill();
 
@@ -1096,8 +1109,8 @@ function drawMouse(
   ctx.restore();
 }
 
-/** Draws floating 3D keycap bubbles (like L, K, C, A in Clack-Clack). */
-function drawBubbles(ctx, bubbles){
+/** Draws the typed keys as flat note blocks floating up, in the accent colour. */
+function drawBubbles(ctx, bubbles, ink){
   for (const b of bubbles) {
     const t = b.age / b.life;
     const alpha = t < 0.15 ? t / 0.15 : 1 - Math.pow((t - 0.15) / 0.85, 1.6);
@@ -1107,26 +1120,18 @@ function drawBubbles(ctx, bubbles){
     ctx.translate(b.x, b.y);
     ctx.scale(scale, scale);
 
-    const w = b.label.length > 2 ? 42 : 33;
-    const h = 32;
-    ctx.fillStyle = "#8d8a82";
+    const w = b.label.length > 2 ? 46 : 32;
+    const h = 28;
+    ctx.fillStyle = ink.accent;
     ctx.beginPath();
-    ctx.roundRect(-w / 2, -h / 2 + 3, w, h, 8);
+    ctx.roundRect(-w / 2, -h / 2, w, h, 6);
     ctx.fill();
 
-    ctx.fillStyle = "#fbfaf6";
-    ctx.beginPath();
-    ctx.roundRect(-w / 2, -h / 2, w, h, 8);
-    ctx.fill();
-    ctx.lineWidth = 1.3;
-    ctx.strokeStyle = "#6b675f";
-    ctx.stroke();
-
-    ctx.fillStyle = "#26282b";
-    ctx.font = "700 13.5px system-ui, -apple-system, sans-serif";
+    ctx.fillStyle = ink.text;
+    ctx.font = "800 15px 'Dela Gothic One', 'DM Sans', system-ui, -apple-system, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(b.label, 0, 1);
+    ctx.fillText(b.label.toUpperCase(), 0, 1);
     ctx.restore();
   }
 }
@@ -1304,6 +1309,11 @@ export function createClackTabby(
     }
   };
 
+  const mask = document.createElement("canvas");
+  mask.width = LOGICAL_W;
+  mask.height = LOGICAL_H;
+  const maskCtx = mask.getContext("2d", { willReadFrequently: true });
+
   let raf = 0;
   let lastT = performance.now();
   let destroyed = false;
@@ -1312,7 +1322,8 @@ export function createClackTabby(
     if (destroyed) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
     lastT = now;
-    const c = activeCoat;
+    const c = MASK;
+    const ink = activeCoat;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const cw = canvas.clientWidth || 200;
@@ -1419,47 +1430,42 @@ export function createClackTabby(
       ph - LOGICAL_H * scale,
     );
 
-    // Back to front: shadow, tail, ears, body, hind paws, face, desk, forelegs, bubbles.
-    ctx.fillStyle = "rgba(0, 0, 0, 0.14)";
-    ctx.beginPath();
-    ctx.ellipse(HIP_X, BASE_Y + 3, 74, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    drawTail(ctx, c, now);
-    drawEars(ctx, c, headX, headY, headTilt, twitch);
-    drawBody(ctx, c, headX, headY, headTilt);
-    drawHindPaws(ctx, c);
-    drawFace(
-      ctx,
-      c,
-      headX,
-      headY,
-      headTilt,
-      pupilX,
-      pupilY,
-      blink,
-      now < happyUntil,
-    );
+    // Back to front on the mask canvas: tail, ears, body, hind paws, face,
+    // desk, forelegs. Then the mask becomes bars, and the click rings and
+    // bubbles go on top in the accent colour.
+    const main = ctx;
+    {
+      const ctx = maskCtx;
+      ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+      drawTail(ctx, c, now);
+      drawEars(ctx, c, headX, headY, headTilt, twitch);
+      drawBody(ctx, c, headX, headY, headTilt);
+      drawHindPaws(ctx, c);
+      drawFace(ctx, c, headX, headY, headTilt, pupilX, pupilY, blink, now < happyUntil);
+      drawKeyboard(ctx, pressedKeys, now);
+      const pulse = now < clickUntil ? clamp((clickUntil - now) / 260, 0, 1) : 0;
+      drawMouse(ctx, mouseX, mouseY, clickKind, pulse);
+      const sLX = isMousing ? headX - 34 : headX - 24;
+      const sLY = isMousing ? headY + 90 : headY + 100;
+      drawForeleg(ctx, c, sLX, sLY, pawLX, pawLY, "L");
+      drawForeleg(ctx, c, headX + 24, headY + 100, pawRX, pawRY, "R");
+    }
+    drawBars(maskCtx, main, LOGICAL_W, LOGICAL_H, ink.ink, ink.accent);
 
-    drawKeyboard(ctx, pressedKeys, now);
-    const pulse = now < clickUntil ? clamp((clickUntil - now) / 260, 0, 1) : 0;
-    drawMouse(ctx, mouseX, mouseY, clickKind, pulse);
     for (const r of clickRings) {
       const p = r.age / 0.38;
       ctx.save();
-      ctx.strokeStyle = `rgba(232, 137, 44, ${(1 - p) * 0.75})`;
-      ctx.lineWidth = 2.2;
+      ctx.globalAlpha = 1 - p;
+      ctx.strokeStyle = ink.accent;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 5]);
       ctx.beginPath();
       ctx.ellipse(r.x, r.y, 18 + p * 22, 24 + p * 22, 0.28, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    const sLX = isMousing ? headX - 34 : headX - 24;
-    const sLY = isMousing ? headY + 90 : headY + 100;
-    drawForeleg(ctx, c, sLX, sLY, pawLX, pawLY, "L");
-    drawForeleg(ctx, c, headX + 24, headY + 100, pawRX, pawRY, "R");
-
-    drawBubbles(ctx, bubbles);
+    drawBubbles(ctx, bubbles, ink);
     raf = window.requestAnimationFrame(frame);
   };
   raf = window.requestAnimationFrame(frame);
@@ -1481,22 +1487,23 @@ export function createClackTabby(
 function paintAvatar(canvas, c){
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  const mask = document.createElement("canvas");
+  mask.width = mask.height = 156;
+  const m = mask.getContext("2d", { willReadFrequently: true });
+  drawEars(m, MASK, 78, 96, 0, 0);
+  m.save();
+  m.translate(78, 96);
+  headPath(m);
+  m.fillStyle = MASK.fur;
+  m.fill();
+  m.restore();
+  drawFace(m, MASK, 78, 96, 0, 0, 0.1, 0, false);
   const s = canvas.width / 156;
   ctx.setTransform(s, 0, 0, s, 0, 0);
   ctx.clearRect(0, 0, 156, 156);
-  ctx.fillStyle = "#e6e6e0";
+  ctx.fillStyle = c.ink === "#F1F1F1" ? "#000000" : "#F1F1F1";
   ctx.fillRect(0, 0, 156, 156);
-  drawEars(ctx, c, 78, 92, 0, 0);
-  ctx.save();
-  ctx.translate(78, 92);
-  headPath(ctx);
-  ctx.fillStyle = c.fur;
-  ctx.fill();
-  ctx.lineWidth = 1.4;
-  ctx.strokeStyle = c.outline;
-  ctx.stroke();
-  ctx.restore();
-  drawFace(ctx, c, 78, 92, 0, 0, 0.1, 0, false);
+  drawBars(m, ctx, 156, 156, c.ink, c.accent);
 }
 
 /** A round portrait of the cat's head. With no `coatId` it follows the page's

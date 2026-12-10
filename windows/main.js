@@ -21,15 +21,16 @@ const { uIOhook, UiohookKey } = require("uiohook-napi");
 const ASPECT = 392 / 440;
 const SIZES = { small: 180, medium: 260, large: 360 };
 const COATS = [
-  ["grey", "Grey tabby"],
-  ["orange", "Orange tabby"],
-  ["black", "Black cat"],
+  ["black", "True Black"],
+  ["white", "Off White"],
+  ["orange", "Orange"],
+  ["pink", "Pink"],
 ];
 
 // ------------------------------------------------------------------ settings
 
 const settingsFile = () => path.join(app.getPath("userData"), "settings.json");
-let settings = { coat: "grey", size: "medium", showKeys: true, position: null };
+let settings = { coat: "black", size: "medium", showKeys: true, position: null };
 
 function loadSettings() {
   try {
